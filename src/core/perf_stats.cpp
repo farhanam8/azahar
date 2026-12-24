@@ -30,6 +30,7 @@ constexpr std::size_t IgnoreFrames = 5;
 namespace Core {
 
 bool PerfStats::game_frames_updated = true;
+std::atomic<u32> PerfStats::generated_frames{0};
 
 PerfStats::PerfStats(u64 title_id) : title_id(title_id) {}
 
@@ -180,6 +181,9 @@ PerfStats::Results PerfStats::GetAndResetStats(microseconds current_system_time_
     last_stats.emulation_speed = system_us_per_second.count() / 1'000'000.0;
     last_stats.artic_transmitted = static_cast<double>(artic_transmitted) / interval;
     last_stats.artic_events.raw = artic_events.raw | prev_artic_event.raw;
+
+    last_stats.generated_fps =
+        static_cast<double>(PerfStats::generated_frames.exchange(0)) / interval;
 
     // Reset counters
     reset_point = now;

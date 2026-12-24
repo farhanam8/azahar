@@ -55,6 +55,8 @@ public:
         double system_fps;
         /// Game FPS (GSP frame submissions) in Hz
         double game_fps;
+        /// Pictures added by frame generation, in Hz
+        double generated_fps = 0;
         /// Walltime in seconds, between guest vblank events
         double time_vblank_interval;
         // Walltime in seconds of the vblank interval spent in SVC processing, excluding GPU and IPC
@@ -129,6 +131,8 @@ public:
     }
     /// Boolean representing whether game_frames has been updated since last time it was presented
     static bool game_frames_updated;
+    /// Generated pictures presented since the stats were last reset
+    static std::atomic<u32> generated_frames;
 
 private:
     mutable std::mutex object_mutex;

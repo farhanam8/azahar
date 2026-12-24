@@ -6,6 +6,7 @@
 #include "common/settings.h"
 #include "common/thread.h"
 #include "core/frontend/emu_window.h"
+#include "core/perf_stats.h"
 #include "video_core/renderer_vulkan/vk_instance.h"
 #include "video_core/renderer_vulkan/vk_platform.h"
 #include "video_core/renderer_vulkan/vk_present_window.h"
@@ -479,6 +480,7 @@ void PresentWindow::PresentGenerated(Frame* frame) {
         graphics_queue.submit(submit_info, frame_gen->CurrentFence());
         if (generated) {
             swapchain.Present();
+            ++Core::PerfStats::generated_frames;
         }
     }
     if (generated) {
