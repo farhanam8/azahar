@@ -176,6 +176,8 @@ android {
             isDefault = true
             dimension = "version"
             versionNameSuffix = "-vanilla"
+            // Installs next to the official Azahar instead of replacing it
+            applicationIdSuffix = ".zerofg"
         }
         register("googlePlay") {
             dimension = "version"

@@ -524,6 +524,17 @@ if (ENABLE_VULKAN)
         endif()
     endif()
 
+    # ZeroFG frame generation (Android only), pinned to v1.3.0
+    if (ANDROID)
+        include(FetchContent)
+        set(ZEROFG_VULKAN_HEADERS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/vulkan-headers/include" CACHE PATH "" FORCE)
+        set(ZEROFG_PREBUILT_SHADERS "ON" CACHE STRING "" FORCE)
+        FetchContent_Declare(zerofg
+            GIT_REPOSITORY https://github.com/ZeroFGLabs/ZeroFG.git
+            GIT_TAG 1e4b887c535d68d94051a9603026d04f60994e0b)
+        FetchContent_MakeAvailable(zerofg)
+    endif()
+
     # adrenotools
     if (ANDROID AND "arm64" IN_LIST ARCHITECTURE)
         add_subdirectory(libadrenotools EXCLUDE_FROM_ALL)

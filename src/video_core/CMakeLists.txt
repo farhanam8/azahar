@@ -209,6 +209,9 @@ if (ENABLE_VULKAN)
         shader/generator/spv_fs_shader_gen.h
     )
     target_link_libraries(video_core PRIVATE vulkan-headers vma sirit SPIRV glslang)
+    if (ANDROID)
+        target_link_libraries(video_core PRIVATE zerofg::zerofg)
+    endif()
 endif()
 
 if(ENABLE_SDL2)
