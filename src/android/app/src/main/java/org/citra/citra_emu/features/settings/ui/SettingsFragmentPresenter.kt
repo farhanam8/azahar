@@ -945,6 +945,16 @@ class SettingsFragmentPresenter(
             add(
                 SwitchSetting(
                     editingSettings,
+                    BooleanSetting.FRAME_GENERATION,
+                    R.string.frame_generation,
+                    R.string.frame_generation_description,
+                    BooleanSetting.FRAME_GENERATION.key,
+                    BooleanSetting.FRAME_GENERATION.defaultValue
+                )
+            )
+            add(
+                SwitchSetting(
+                    editingSettings,
                     BooleanSetting.ASYNC_SHADERS,
                     R.string.async_shaders,
                     R.string.async_shaders_description,

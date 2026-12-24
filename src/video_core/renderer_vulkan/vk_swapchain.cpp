@@ -203,6 +203,12 @@ void Swapchain::SetPresentMode() {
         return;
     }
 
+    // Frame generation queues two pictures per game frame and none may be dropped
+    if (instance.IsFrameGenEnabled()) {
+        present_mode = vk::PresentModeKHR::eFifo;
+        return;
+    }
+
     // If the user has disabled vsync use immediate mode for the least latency.
     // This may have screen tearing.
     if (!use_vsync) {

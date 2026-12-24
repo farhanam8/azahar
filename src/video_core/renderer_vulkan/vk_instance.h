@@ -178,6 +178,11 @@ public:
     }
 
     /// Returns true when VK_EXT_robustness2 is supported
+    /// True when the device was created with everything frame generation needs
+    bool IsFrameGenEnabled() const {
+        return frame_gen_enabled;
+    }
+
     bool IsNullDescriptorSupported() const {
         return null_descriptor;
     }
@@ -368,6 +373,7 @@ protected:
     bool image_view_reinterpretation{true};
     u32 min_vertex_stride_alignment{1};
     bool timeline_semaphores{};
+    bool frame_gen_enabled{};
     bool extended_dynamic_state{};
     bool loses_dynamic_state_on_pipeline_change{};
     bool loses_blend_state_on_colorless_pipeline{};

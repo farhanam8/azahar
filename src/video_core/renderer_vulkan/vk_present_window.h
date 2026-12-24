@@ -3,6 +3,8 @@
 // Refer to the misc/licenses/gplv2.txt file included.
 
 #include <atomic>
+#include <chrono>
+#include <memory>
 #include <condition_variable>
 #include <mutex>
 #include <queue>
@@ -21,6 +23,7 @@ class Instance;
 class Swapchain;
 class Scheduler;
 class RenderManager;
+class FrameGen;
 
 struct Frame {
     u32 width;
@@ -32,12 +35,14 @@ struct Frame {
     vk::Semaphore render_ready;
     vk::Fence present_done;
     vk::CommandBuffer cmdbuf;
+    float interval_ms;
 };
 
 class PresentWindow final {
 public:
     explicit PresentWindow(Frontend::EmuWindow& emu_window, const Instance& instance,
-                           Scheduler& scheduler, bool low_refresh_rate);
+                           Scheduler& scheduler, bool low_refresh_rate,
+                           bool allow_frame_gen = false);
     ~PresentWindow();
 
     /// Waits for all queued frames to finish presenting.
@@ -72,6 +77,11 @@ private:
 
     void CopyToSwapchain(Frame* frame);
 
+    /// Presents the generated picture that goes before `frame`, if one can be made
+    void PresentGenerated(Frame* frame);
+
+    void RecreateSwapchain(Frame* frame);
+
     vk::RenderPass CreateRenderpass();
 
 private:
@@ -99,7 +109,10 @@ private:
     bool vsync_enabled{};
     bool blit_supported;
     bool use_present_thread{true};
+    bool render_ready_consumed{};
     void* last_render_surface{};
+    std::unique_ptr<FrameGen> frame_gen;
+    std::chrono::steady_clock::time_point last_present{};
 };
 
 } // namespace Vulkan

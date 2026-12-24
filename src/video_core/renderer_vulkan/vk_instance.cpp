@@ -559,7 +559,26 @@ bool Instance::CreateDevice() {
         vk::PhysicalDevicePipelineCreationCacheControlFeaturesEXT{},
         vk::PhysicalDeviceFragmentShaderBarycentricFeaturesKHR{},
         vk::PhysicalDeviceShaderFloat16Int8FeaturesKHR{},
+        vk::PhysicalDeviceSynchronization2Features{},
     };
+
+#ifdef ANDROID
+    if (Settings::values.frame_generation.GetValue() && properties.apiVersion >= VK_API_VERSION_1_3 &&
+        features.shaderStorageImageExtendedFormats) {
+        const auto sync2 =
+            physical_device.getFeatures2<vk::PhysicalDeviceFeatures2,
+                                         vk::PhysicalDeviceSynchronization2Features>();
+        frame_gen_enabled =
+            sync2.get<vk::PhysicalDeviceSynchronization2Features>().synchronization2;
+    }
+#endif
+    if (frame_gen_enabled) {
+        device_chain.get<vk::PhysicalDeviceSynchronization2Features>().synchronization2 = true;
+        device_chain.get<vk::PhysicalDeviceFeatures2>().features.shaderStorageImageExtendedFormats =
+            true;
+    } else {
+        device_chain.unlink<vk::PhysicalDeviceSynchronization2Features>();
+    }
 
 #define PROP_GET(structName, prop, property) property = properties_chain.get<structName>().prop;
 

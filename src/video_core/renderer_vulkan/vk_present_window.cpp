@@ -12,6 +12,10 @@
 #include "video_core/renderer_vulkan/vk_scheduler.h"
 #include "video_core/renderer_vulkan/vk_swapchain.h"
 #include "vk_platform.h"
+#ifdef ANDROID
+#include <thread>
+#include "video_core/renderer_vulkan/vk_frame_gen.h"
+#endif
 
 #include <vk_mem_alloc.h>
 
@@ -98,7 +102,8 @@ bool CanBlitToSwapchain(const vk::PhysicalDevice& physical_device, vk::Format fo
 } // Anonymous namespace
 
 PresentWindow::PresentWindow(Frontend::EmuWindow& emu_window_, const Instance& instance_,
-                             Scheduler& scheduler_, bool low_refresh_rate_)
+                             Scheduler& scheduler_, bool low_refresh_rate_,
+                             bool allow_frame_gen)
     : emu_window{emu_window_}, instance{instance_}, scheduler{scheduler_},
       low_refresh_rate{low_refresh_rate_},
       surface{CreateSurface(instance.GetInstance(), emu_window)}, next_surface{surface},
@@ -110,6 +115,14 @@ PresentWindow::PresentWindow(Frontend::EmuWindow& emu_window_, const Instance& i
           CanBlitToSwapchain(instance.GetPhysicalDevice(), swapchain.GetSurfaceFormat().format)},
       use_present_thread{Settings::values.async_presentation.GetValue()},
       last_render_surface{emu_window.GetWindowInfo().render_surface} {
+
+#ifdef ANDROID
+    if (allow_frame_gen && instance.IsFrameGenEnabled() && blit_supported) {
+        frame_gen = std::make_unique<FrameGen>(instance);
+        // The presenting thread waits between pictures, so it must not be the emulation thread
+        use_present_thread = true;
+    }
+#endif
 
     const u32 num_images = swapchain.GetImageCount();
     const vk::Device device = instance.GetDevice();
@@ -162,6 +175,12 @@ PresentWindow::~PresentWindow() {
         instance.GetInstance().destroySurfaceKHR(next_surface);
         next_surface = vk::SurfaceKHR{};
     }
+#ifdef ANDROID
+    if (frame_gen) {
+        device.waitIdle();
+        frame_gen.reset();
+    }
+#endif
     device.destroyCommandPool(command_pool);
     device.destroyRenderPass(present_renderpass);
     for (auto& frame : swap_chain) {
@@ -290,6 +309,10 @@ void PresentWindow::Present(Frame* frame) {
         return;
     }
 
+    const auto now = std::chrono::steady_clock::now();
+    frame->interval_ms = std::chrono::duration<float, std::milli>(now - last_present).count();
+    last_present = now;
+
     scheduler.Record([this, frame](vk::CommandBuffer) {
         std::unique_lock lock{queue_mutex};
         present_queue.push(frame);
@@ -370,19 +393,104 @@ void PresentWindow::NotifySurfaceChanged() {
 #endif
 }
 
-void PresentWindow::CopyToSwapchain(Frame* frame) {
-    const auto recreate_swapchain = [&] {
+void PresentWindow::RecreateSwapchain(Frame* frame) {
 #ifdef ANDROID
-        {
-            std::unique_lock lock{recreate_surface_mutex};
-            recreate_surface_cv.wait(lock, [this]() { return surface != next_surface; });
-            surface = next_surface;
-        }
+    {
+        std::unique_lock lock{recreate_surface_mutex};
+        recreate_surface_cv.wait(lock, [this]() { return surface != next_surface; });
+        surface = next_surface;
+    }
 #endif
+    std::scoped_lock submit_lock{scheduler.submit_mutex};
+    graphics_queue.waitIdle();
+    swapchain.Create(frame->width, frame->height, surface, low_refresh_rate);
+}
+
+void PresentWindow::PresentGenerated(Frame* frame) {
+#ifdef ANDROID
+    // Only frame rates of about 40 fps and lower are doubled. Longer gaps are pauses.
+    if (frame->interval_ms < 25.0f || frame->interval_ms > 100.0f) {
+        frame_gen->Reset();
+        return;
+    }
+    const vk::Format format = swapchain.GetSurfaceFormat().format;
+    if (frame_gen->NeedsResize(frame->width, frame->height, format)) {
         std::scoped_lock submit_lock{scheduler.submit_mutex};
         graphics_queue.waitIdle();
-        swapchain.Create(frame->width, frame->height, surface, low_refresh_rate);
+        frame_gen->Resize(frame->width, frame->height, format);
+    }
+
+    const vk::CommandBuffer cmdbuf = frame_gen->Begin();
+    const vk::Semaphore render_ready = frame->render_ready;
+    const bool generated =
+        frame_gen->Record(cmdbuf, frame->image, frame->width, frame->height);
+
+    if (generated) {
+        while (!swapchain.AcquireNextImage()) {
+            RecreateSwapchain(frame);
+        }
+        const vk::Image target = swapchain.Image();
+        const vk::Extent2D extent = swapchain.GetExtent();
+        vk::ImageMemoryBarrier barrier{
+            .srcAccessMask = vk::AccessFlagBits::eNone,
+            .dstAccessMask = vk::AccessFlagBits::eTransferWrite,
+            .oldLayout = vk::ImageLayout::eUndefined,
+            .newLayout = vk::ImageLayout::eTransferDstOptimal,
+            .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+            .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+            .image = target,
+            .subresourceRange{vk::ImageAspectFlagBits::eColor, 0, 1, 0, 1},
+        };
+        cmdbuf.pipelineBarrier(vk::PipelineStageFlagBits::eTransfer,
+                               vk::PipelineStageFlagBits::eTransfer, {}, {}, {}, barrier);
+        cmdbuf.blitImage(frame_gen->Output(), vk::ImageLayout::eTransferSrcOptimal, target,
+                         vk::ImageLayout::eTransferDstOptimal,
+                         MakeImageBlit(frame_gen->Width(), frame_gen->Height(), extent.width,
+                                       extent.height),
+                         vk::Filter::eLinear);
+        barrier.srcAccessMask = vk::AccessFlagBits::eTransferWrite;
+        barrier.dstAccessMask = vk::AccessFlagBits::eMemoryRead;
+        barrier.oldLayout = vk::ImageLayout::eTransferDstOptimal;
+        barrier.newLayout = vk::ImageLayout::ePresentSrcKHR;
+        cmdbuf.pipelineBarrier(vk::PipelineStageFlagBits::eAllCommands,
+                               vk::PipelineStageFlagBits::eAllCommands, {}, {}, {}, barrier);
+    }
+    cmdbuf.end();
+
+    // This submission takes over the wait for the game's rendering
+    const std::array wait_semaphores = {
+        render_ready, generated ? swapchain.GetImageAcquiredSemaphore() : vk::Semaphore{}};
+    static constexpr std::array<vk::PipelineStageFlags, 2> wait_stages = {
+        vk::PipelineStageFlagBits::eAllCommands, vk::PipelineStageFlagBits::eTransfer};
+    const vk::Semaphore present_ready =
+        generated ? swapchain.GetPresentReadySemaphore() : vk::Semaphore{};
+    const vk::SubmitInfo submit_info = {
+        .waitSemaphoreCount = generated ? 2u : 1u,
+        .pWaitSemaphores = wait_semaphores.data(),
+        .pWaitDstStageMask = wait_stages.data(),
+        .commandBufferCount = 1u,
+        .pCommandBuffers = &cmdbuf,
+        .signalSemaphoreCount = generated ? 1u : 0u,
+        .pSignalSemaphores = &present_ready,
     };
+    render_ready_consumed = true;
+    {
+        std::scoped_lock submit_lock{scheduler.submit_mutex, recreate_surface_mutex};
+        graphics_queue.submit(submit_info, frame_gen->CurrentFence());
+        if (generated) {
+            swapchain.Present();
+        }
+    }
+    if (generated) {
+        // Show the real frame halfway to the next one
+        std::this_thread::sleep_for(
+            std::chrono::duration<float, std::milli>(frame->interval_ms * 0.5f));
+    }
+#endif
+}
+
+void PresentWindow::CopyToSwapchain(Frame* frame) {
+    render_ready_consumed = false;
 
 #ifndef ANDROID
     const bool use_vsync = Settings::values.use_vsync.GetValue();
@@ -391,12 +499,16 @@ void PresentWindow::CopyToSwapchain(Frame* frame) {
     const bool vsync_changed = vsync_enabled != use_vsync;
     if (vsync_changed || size_changed) [[unlikely]] {
         vsync_enabled = use_vsync;
-        recreate_swapchain();
+        RecreateSwapchain(frame);
     }
 #endif
 
+    if (frame_gen) {
+        PresentGenerated(frame);
+    }
+
     while (!swapchain.AcquireNextImage()) {
-        recreate_swapchain();
+        RecreateSwapchain(frame);
     }
 
     const vk::Image swapchain_image = swapchain.Image();
@@ -491,7 +603,8 @@ void PresentWindow::CopyToSwapchain(Frame* frame) {
     const std::array wait_semaphores = {image_acquired, frame->render_ready};
 
     vk::SubmitInfo submit_info = {
-        .waitSemaphoreCount = static_cast<u32>(wait_semaphores.size()),
+        // render_ready is last, and is left out if frame generation already waited for it
+        .waitSemaphoreCount = render_ready_consumed ? 1u : 2u,
         .pWaitSemaphores = wait_semaphores.data(),
         .pWaitDstStageMask = wait_stage_masks.data(),
         .commandBufferCount = 1u,

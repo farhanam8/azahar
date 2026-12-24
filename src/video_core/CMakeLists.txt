@@ -210,6 +210,10 @@ if (ENABLE_VULKAN)
     )
     target_link_libraries(video_core PRIVATE vulkan-headers vma sirit SPIRV glslang)
     if (ANDROID)
+        target_sources(video_core PRIVATE
+            renderer_vulkan/vk_frame_gen.cpp
+            renderer_vulkan/vk_frame_gen.h
+        )
         target_link_libraries(video_core PRIVATE zerofg::zerofg)
     endif()
 endif()

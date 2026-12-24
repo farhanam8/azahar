@@ -316,7 +316,15 @@ vk::UniqueInstance CreateInstance(const Common::DynamicLibrary& library,
         .applicationVersion = VK_MAKE_VERSION(1, 0, 0),
         .pEngineName = "Citra Vulkan",
         .engineVersion = VK_MAKE_VERSION(1, 0, 0),
+#ifdef ANDROID
+        // Frame generation needs Vulkan 1.3
+        .apiVersion = Settings::values.frame_generation.GetValue() &&
+                              available_version >= VK_API_VERSION_1_3
+                          ? VK_API_VERSION_1_3
+                          : TargetVulkanApiVersion,
+#else
         .apiVersion = TargetVulkanApiVersion,
+#endif
     };
 
     boost::container::static_vector<const char*, 2> layers;

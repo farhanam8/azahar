@@ -343,6 +343,8 @@
     <string name="render3d_description">Choose the stereoscopic 3D mode for 3D rendering. Side by Side modes are most common in modern use. Anaglyph and Interlaced modes will always apply to all connected displays.</string>
     <string name="factor3d">Depth</string>
     <string name="factor3d_description">Specifies the value of the 3D slider. This should be set to higher than 0% when Stereoscopic 3D is enabled.\nNote: Depth values over 100% are not possible on real hardware and may cause graphical issues</string>
+    <string name="frame_generation">Frame Generation (2x)</string>
+    <string name="frame_generation_description">Doubles games that run at 40 fps or lower, using ZeroFG. Needs Vulkan. Takes effect the next time a game starts.</string>
     <string name="disable_right_eye_render">Disable Right Eye Render</string>
     <string name="disable_right_eye_render_description">Greatly improves performance in some applications, but can cause flickering in others.</string>
     <string name="swap_eyes_3d">Swap Eyes</string>

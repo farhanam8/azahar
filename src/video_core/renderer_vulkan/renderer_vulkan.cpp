@@ -112,7 +112,7 @@ RendererVulkan::RendererVulkan(Core::System& system, Pica::PicaCore& pica_,
     : RendererBase{system, window, secondary_window}, memory{system.Memory()}, pica{pica_},
       instance{window, Settings::values.physical_device.GetValue()}, scheduler{instance},
       renderpass_cache{instance, scheduler},
-      main_present_window{window, instance, scheduler, IsLowRefreshRate()},
+      main_present_window{window, instance, scheduler, IsLowRefreshRate(), true},
       vertex_buffer{instance, scheduler, vk::BufferUsageFlagBits::eVertexBuffer,
                     VERTEX_BUFFER_SIZE},
       update_queue{instance}, rasterizer{memory,
@@ -235,7 +235,10 @@ void RendererVulkan::PrepareDraw(Frame* frame, const Layout::FramebufferLayout& 
 
 void RendererVulkan::RenderToWindow(PresentWindow& window, const Layout::FramebufferLayout& layout,
                                     bool flipped) {
-    if (!Settings::values.use_skip_duplicate_frames.GetValue() ||
+    // Frame generation needs each game frame exactly once
+    const bool skip_duplicates = Settings::values.use_skip_duplicate_frames.GetValue() ||
+                                 instance.IsFrameGenEnabled();
+    if (!skip_duplicates ||
         Core::PerfStats::game_frames_updated) {
         Frame* frame = window.GetRenderFrame();
 

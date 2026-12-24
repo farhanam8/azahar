@@ -269,6 +269,10 @@ static const char* android_config_default_file_content = (BOOST_HANA_STRING(R"(
 # Improves performance when using Vulkan in most applications.
 # Adds ~1 frame of input lag.
 # 0: Enable async presentation, 1 (default): Disable async presentation
+)") DECLARE_KEY(frame_generation) BOOST_HANA_STRING(R"(
+
+# Frame generation (2x) with ZeroFG. Takes effect the next time a game starts.
+# 0 (default): Off, 1: On
 )") DECLARE_KEY(async_presentation) BOOST_HANA_STRING(R"(
 
 # Which texture filter should be used

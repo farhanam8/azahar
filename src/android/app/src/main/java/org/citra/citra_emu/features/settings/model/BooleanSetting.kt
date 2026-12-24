@@ -127,6 +127,7 @@ enum class BooleanSetting(
     ),
     USE_FRAME_LIMIT(SettingKeys.use_frame_limit(), CitraSettings.SECTION_RENDERER, true),
     DEBUG_RENDERER(SettingKeys.renderer_debug(), CitraSettings.SECTION_DEBUG, false),
+    FRAME_GENERATION(SettingKeys.frame_generation(), CitraSettings.SECTION_RENDERER, false),
     DISABLE_RIGHT_EYE_RENDER(
         SettingKeys.disable_right_eye_render(),
         CitraSettings.SECTION_RENDERER,
@@ -184,6 +185,7 @@ enum class BooleanSetting(
             PLUGIN_LOADER,
             ALLOW_PLUGIN_LOADER,
             ASYNC_SHADERS,
+            FRAME_GENERATION,
             DELAY_START_LLE_MODULES,
             DETERMINISTIC_ASYNC_OPERATIONS,
             REQUIRED_ONLINE_LLE_MODULES,

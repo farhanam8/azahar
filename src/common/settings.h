@@ -676,6 +676,7 @@ struct Values {
     SwitchableSetting<bool> preload_textures{false, Keys::preload_textures};
     SwitchableSetting<bool> async_custom_loading{true, Keys::async_custom_loading};
     SwitchableSetting<bool> disable_right_eye_render{false, Keys::disable_right_eye_render};
+    Setting<bool> frame_generation{false, Keys::frame_generation};
 
     // Audio
     bool audio_muted;
